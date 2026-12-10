@@ -15,7 +15,7 @@
 
 import copy
 import logging
-from typing import Any, Dict, Tuple
+from typing import Any, Collection, Dict, Tuple
 
 from kfp import local
 from kfp.local import config
@@ -151,6 +151,7 @@ def run_single_task_implementation(
     raise_on_error: bool,
     block_input_artifact: bool,
     unique_pipeline_id: str,
+    runtime_parameter_names: Collection[str] = (),
 ) -> Tuple[Outputs, status.Status]:
 
     task_resource_name = executor_input_utils.get_local_task_resource_name(
@@ -186,6 +187,7 @@ def run_single_task_implementation(
         task_resource_name=task_resource_name,
         pipeline_root=pipeline_root,
         unique_pipeline_id=unique_pipeline_id,
+        runtime_parameter_names=runtime_parameter_names,
     )
 
     runner_type = type(runner)

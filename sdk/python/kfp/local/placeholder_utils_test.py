@@ -442,6 +442,59 @@ class TestResolveSelfReferencesInExecutorInput(unittest.TestCase):
         )
         self.assertEqual(actual, expected)
 
+    def test_runtime_parameters_are_not_resolved(self):
+        executor_input_dict = {
+            'inputs': {
+                'parameterValues': {
+                    'pipelinechannel--template': 'Hello {{$.Values.name}}',
+                    'string': "{{$.inputs.parameters['pipelinechannel--template']}}!",
+                }
+            },
+            'outputs': {
+                'outputFile': '/foo/bar/my-pipeline-2024-01-26-12-26-24-162075/echo/executor_output.json'
+            },
+        }
+        actual = placeholder_utils.resolve_self_references_in_executor_input(
+            executor_input_dict,
+            pipeline_resource_name='my-pipeline-2024-01-26-12-26-24-162075',
+            task_resource_name='echo',
+            pipeline_root='/foo/bar/my-pipeline-2024-01-26-12-26-24-162075',
+            pipeline_job_id='123456789',
+            pipeline_task_id='987654321',
+            runtime_parameter_names={'pipelinechannel--template'},
+        )
+        self.assertEqual(
+            actual['inputs']['parameterValues'],
+            {
+                'pipelinechannel--template': 'Hello {{$.Values.name}}',
+                'string': 'Hello {{$.Values.name}}!',
+            },
+        )
+
+
+class TestExecutorInputPlaceholderKeepsParameterValues(unittest.TestCase):
+    def test_parameter_values_are_not_resolved(self):
+        executor_input_dict = {
+            'inputs': {
+                'parameterValues': {
+                    'text': "{{$}} {{$.Values.name}} {{$.pipeline_job_name}} {{$.inputs.parameters['text']}}",
+                }
+            },
+            'outputs': {
+                'outputFile': '/foo/bar/my-pipeline-2024-01-26-12-26-24-162075/echo/executor_output.json'
+            },
+        }
+        actual = placeholder_utils.resolve_individual_placeholder(
+            '{{$}}',
+            executor_input_dict=executor_input_dict,
+            pipeline_resource_name='my-pipeline-2024-01-26-12-26-24-162075',
+            task_resource_name='echo',
+            pipeline_root='/foo/bar/my-pipeline-2024-01-26-12-26-24-162075',
+            pipeline_job_id='123456789',
+            pipeline_task_id='987654321',
+        )
+        self.assertEqual(actual, json.dumps(executor_input_dict))
+
 
 class TestWorkspacePlaceholderResolution(unittest.TestCase):
     """Tests for workspace placeholder resolution."""

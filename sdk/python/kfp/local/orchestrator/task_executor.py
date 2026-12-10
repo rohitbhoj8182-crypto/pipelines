@@ -16,7 +16,7 @@
 import logging
 import time
 import warnings
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Set, Tuple
 
 from kfp.local import cache as cache_module
 from kfp.local import config, importer_handler, io, status, task_dispatcher
@@ -66,6 +66,19 @@ def _warn_local_only_noops(
             'no effect in the current local runner and will be ignored.',
             stacklevel=2,
         )
+
+
+def _runtime_parameter_names(
+    task_spec: pipeline_spec_pb2.PipelineTaskSpec,
+) -> Set[str]:
+    """Returns the task's input parameters that are fed by a parent pipeline
+    input or an upstream task output."""
+    return {
+        name
+        for name, input_spec in task_spec.inputs.parameters.items()
+        if input_spec.HasField('component_input_parameter')
+        or input_spec.HasField('task_output_parameter')
+    }
 
 
 def execute_single_task(
@@ -170,6 +183,7 @@ def execute_single_task(
                     raise_on_error=False,
                     block_input_artifact=False,
                     unique_pipeline_id=unique_pipeline_id,
+                    runtime_parameter_names=_runtime_parameter_names(task_spec),
                 )
             )
         else:

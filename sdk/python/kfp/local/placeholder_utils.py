@@ -18,7 +18,7 @@ import functools
 import json
 import random
 import re
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Collection, Dict, List, Optional, Union
 
 from google.protobuf import struct_pb2
 
@@ -40,6 +40,7 @@ def replace_placeholders(
     task_resource_name: str,
     pipeline_root: str,
     unique_pipeline_id: str,
+    runtime_parameter_names: Collection[str] = (),
 ) -> List[str]:
     """Iterates over each element in the command and replaces placeholders.
 
@@ -47,6 +48,10 @@ def replace_placeholders(
     random ID is created within the scope of the function. Multiple
     calls on the same task will result in multiple random IDs per single
     task.
+
+    runtime_parameter_names are the inputs whose values come from a
+    parent pipeline input or an upstream task output. Their values are
+    passed to the component unchanged.
     """
     unique_task_id = make_random_id()
     executor_input_dict = resolve_self_references_in_executor_input(
@@ -56,6 +61,7 @@ def replace_placeholders(
         pipeline_root=pipeline_root,
         pipeline_job_id=unique_pipeline_id,
         pipeline_task_id=unique_task_id,
+        runtime_parameter_names=runtime_parameter_names,
     )
     provided_inputs = get_provided_inputs(executor_input_dict)
     full_command = [
@@ -97,6 +103,7 @@ def resolve_self_references_in_executor_input(
     pipeline_root: str,
     pipeline_job_id: str,
     pipeline_task_id: str,
+    runtime_parameter_names: Collection[str] = (),
 ) -> Dict[str, Any]:
     """Resolve parameter placeholders that point to other parameter
     placeholders in the same ExecutorInput message.
@@ -112,11 +119,15 @@ def resolve_self_references_in_executor_input(
      'outputs': ...}
 
     The placeholder "{{$.inputs.parameters['pipelinechannel--identity-Output']}}-bar" points to parameter 'pipelinechannel--identity-Output' with the value 'foo'. This function replaces "{{$.inputs.parameters['pipelinechannel--identity-Output']}}-bar" with 'foo'.
+
+    Parameters named in runtime_parameter_names are skipped. Their values
+    come from a parent pipeline input or an upstream task output, so text
+    such as '{{$.Values.name}}' in them is data, not a placeholder.
     """
     for k, v in (
         executor_input_dict.get('inputs', {}).get('parameterValues', {}).items()
     ):
-        if isinstance(v, str):
+        if isinstance(v, str) and k not in runtime_parameter_names:
             executor_input_dict['inputs']['parameterValues'][k] = (
                 resolve_individual_placeholder(
                     v,
@@ -454,7 +465,6 @@ def resolve_individual_placeholder(
         r'{{$.outputMetadataUri}}': executor_input_dict['outputs'][
             'outputFile'
         ],
-        r'{{$}}': json.dumps(executor_input_dict),
         dsl.PIPELINE_JOB_NAME_PLACEHOLDER: pipeline_resource_name,
         dsl.PIPELINE_JOB_ID_PLACEHOLDER: pipeline_job_id,
         dsl.PIPELINE_TASK_NAME_PLACEHOLDER: task_resource_name,
@@ -465,4 +475,8 @@ def resolve_individual_placeholder(
         element = element.replace(placeholder, value)
 
     # match non-constant placeholders (i.e., have key(s))
-    return resolve_io_placeholders(executor_input_dict, element)
+    element = resolve_io_placeholders(executor_input_dict, element)
+
+    # Insert the executor input last, so that parameter values inside it are
+    # not scanned for placeholders by the replacements above.
+    return element.replace('{{$}}', json.dumps(executor_input_dict))

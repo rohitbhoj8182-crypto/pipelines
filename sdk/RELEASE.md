@@ -112,6 +112,10 @@
 
 ## Bug fixes and other changes
 
+* The local runner no longer rewrites text such as `{{$.Values.name}}` in string
+  values that come from pipeline inputs or upstream task outputs. These values
+  now reach the component unchanged, as on the backend.
+
 * Reject non-finite float values (`nan`, `inf`, `-inf`) in `dsl.If`, `dsl.Elif` and
   `dsl.Condition` comparisons with a clear `ValueError` at compile time, instead of
   generating an invalid CEL condition.

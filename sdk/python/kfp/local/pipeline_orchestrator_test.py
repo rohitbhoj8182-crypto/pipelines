@@ -1014,6 +1014,37 @@ class TestRunLocalPipeline(testing_utilities.LocalRunnerEnvironmentTestCase):
         task = my_pipeline()
         self.assertEqual(task.output, 'foo-bar-baz')
 
+    def test_template_text_in_runtime_values_is_unchanged(self):
+        local.init(runner=local.SubprocessRunner())
+        template = (
+            'Hello {{$.Values.name}} {{$}} {{$.pipeline_job_name}} '
+            "{{$.inputs.parameters['string']}}"
+        )
+
+        @dsl.component
+        def make_template() -> str:
+            # Built at runtime, so the text is not in the component's source.
+            o, c = '{' + '{', '}' + '}'
+            return (
+                f'Hello {o}$.Values.name{c} {o}${c} {o}$.pipeline_job_name{c} '
+                f"{o}$.inputs.parameters['string']{c}"
+            )
+
+        @dsl.component
+        def identity(string: str) -> str:
+            return string
+
+        @dsl.pipeline
+        def from_pipeline_input(string: str) -> str:
+            return identity(string=string).output
+
+        @dsl.pipeline
+        def from_upstream_output() -> str:
+            return identity(string=make_template().output).output
+
+        self.assertEqual(from_pipeline_input(string=template).output, template)
+        self.assertEqual(from_upstream_output().output, template)
+
     def test_workspace_functionality(self):
         import tempfile
 
