@@ -48,9 +48,41 @@ def build_dependency_map(
         An dictionary of task name to all upstream tasks. The key task depends on all value tasks being executed first.
     """
     return {
-        task_name: task_details.dependent_tasks
+        task_name: sorted(
+            set(task_details.dependent_tasks)
+            | _get_input_producer_tasks(task_details)
+        )
         for task_name, task_details in tasks.items()
     }
+
+
+def _get_input_producer_tasks(
+    task_spec: pipeline_spec_pb2.PipelineTaskSpec,
+) -> Set[str]:
+    """Returns the tasks whose outputs the task takes as inputs.
+
+    The compiler does not always list these in dependent_tasks, for
+    example for a ParallelFor whose body does not use the loop item. The
+    backend adds them as dependencies too.
+    """
+    producers = set()
+    for param in task_spec.inputs.parameters.values():
+        kind = param.WhichOneof('kind')
+        if kind == 'task_output_parameter':
+            producers.add(param.task_output_parameter.producer_task)
+        elif kind == 'parameter_list':
+            for item in param.parameter_list.items:
+                if item.WhichOneof('kind') == 'task_output_parameter':
+                    producers.add(item.task_output_parameter.producer_task)
+    for artifact in task_spec.inputs.artifacts.values():
+        kind = artifact.WhichOneof('kind')
+        if kind == 'task_output_artifact':
+            producers.add(artifact.task_output_artifact.producer_task)
+        elif kind == 'artifact_list':
+            for item in artifact.artifact_list.items:
+                if item.WhichOneof('kind') == 'task_output_artifact':
+                    producers.add(item.task_output_artifact.producer_task)
+    return producers
 
 
 def topological_sort(dependency_map: Dict[str, List[str]]) -> List[str]:

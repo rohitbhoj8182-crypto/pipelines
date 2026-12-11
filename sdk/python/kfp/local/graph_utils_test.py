@@ -47,6 +47,21 @@ class TestBuildDependencyMap(unittest.TestCase):
         }
         self.assertEqual(actual, expected)
 
+    def test_adds_producers_of_task_inputs(self):
+        tasks = {
+            k: make_pipeline_task_spec(v)
+            for k, v in INPUT_PRODUCER_TASK_TOPOLOGY.items()
+        }
+        actual = graph_utils.build_dependency_map(tasks)
+        expected = {
+            'make-list': [],
+            'make-model': [],
+            'make-name': [],
+            'for-loop-1': ['make-list'],
+            'consume': ['make-model', 'make-name'],
+        }
+        self.assertEqual(actual, expected)
+
 
 class TestTopologicalSort(unittest.TestCase):
     def test_empty_graph(self):
@@ -111,6 +126,56 @@ COMPLEX_TASK_TOPOLOGY = {
     },
     'printer': {
         'dependentTasks': ['add', 'divide', 'multiply'],
+    },
+}
+
+
+# Tasks that take another task's output as an input, without listing that
+# task in dependentTasks.
+INPUT_PRODUCER_TASK_TOPOLOGY = {
+    'make-list': {'taskInfo': {'name': 'make-list'}},
+    'make-model': {'taskInfo': {'name': 'make-model'}},
+    'make-name': {'taskInfo': {'name': 'make-name'}},
+    'for-loop-1': {
+        'taskInfo': {'name': 'for-loop-1'},
+        'inputs': {
+            'parameters': {
+                'pipelinechannel--make-list-Output': {
+                    'taskOutputParameter': {
+                        'outputParameterKey': 'Output',
+                        'producerTask': 'make-list',
+                    }
+                }
+            }
+        },
+    },
+    'consume': {
+        'taskInfo': {'name': 'consume'},
+        'inputs': {
+            'parameters': {
+                'names': {
+                    'parameterList': {
+                        'items': [
+                            {
+                                'taskOutputParameter': {
+                                    'outputParameterKey': 'Output',
+                                    'producerTask': 'make-name',
+                                }
+                            },
+                            {'constant': 'x'},
+                        ]
+                    }
+                }
+            },
+            'artifacts': {
+                'model': {
+                    'taskOutputArtifact': {
+                        'outputArtifactKey': 'model',
+                        'producerTask': 'make-model',
+                    }
+                }
+            },
+        },
     },
 }
 

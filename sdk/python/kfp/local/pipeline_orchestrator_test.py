@@ -651,6 +651,30 @@ class TestRunLocalPipeline(testing_utilities.LocalRunnerEnvironmentTestCase):
         # ParallelFor detection should route to enhanced orchestrator
         # and execute tasks in parallel
 
+    def test_parallel_for_over_task_output_without_using_item(self):
+        local.init(
+            local.SubprocessRunner(use_venv=False),
+            pipeline_root=ROOT_FOR_TESTING,
+        )
+
+        @dsl.component
+        def make_list() -> list:
+            return ['a', 'b']
+
+        @dsl.component
+        def hello() -> str:
+            return 'hello'
+
+        @dsl.pipeline
+        def my_pipeline() -> List[str]:
+            items = make_list()
+            with dsl.ParallelFor(items.output):
+                task = hello()
+            return dsl.Collected(task.output)
+
+        task = my_pipeline()
+        self.assertEqual(task.output, ['hello', 'hello'])
+
     def test_parallel_for_uses_iterator_policy_parallelism_limit(self):
         local.init(
             local.SubprocessRunner(use_venv=False),

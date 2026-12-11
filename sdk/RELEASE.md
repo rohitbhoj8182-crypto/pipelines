@@ -120,6 +120,10 @@
 
 ## Bug fixes and other changes
 
+* The local runner now waits for every task whose output another task takes as
+  an input, as the backend does. Before, a `dsl.ParallelFor` over a task output
+  whose body did not use the loop item could run before that task and fail.
+
 * Reject non-finite float values (`nan`, `inf`, `-inf`) in `dsl.If`, `dsl.Elif` and
   `dsl.Condition` comparisons with a clear `ValueError` at compile time, instead of
   generating an invalid CEL condition.
